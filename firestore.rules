@@ -1,0 +1,43 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Every user can only touch their own data.
+    match /users/{userId} {
+      function owner() { return request.auth != null && request.auth.uid == userId; }
+      function text(field, max) {
+        return request.resource.data[field] is string && request.resource.data[field].size() <= max;
+      }
+
+      match /subjects/{id} {
+        allow read, delete: if owner();
+        allow create, update: if owner() && text('name', 60);
+      }
+      match /notes/{id} {
+        allow read, delete: if owner();
+        allow create, update: if owner() && text('title', 120) && text('content', 100000) && text('subjectId', 100);
+      }
+      match /quizzes/{id} {
+        allow read, delete: if owner();
+        allow create, update: if owner() && text('title', 120) && text('subjectId', 100)
+          && request.resource.data.questions is list && request.resource.data.questions.size() <= 200;
+      }
+      match /sessions/{id} {
+        allow read, delete: if owner();
+        allow create: if owner() && request.resource.data.answers is list && request.resource.data.answers.size() <= 100
+          && request.resource.data.score >= 0 && request.resource.data.score <= 100;
+      }
+      match /attachments/{id} {
+        allow read, delete: if owner();
+        allow create: if owner() && text('name', 200) && request.resource.data.data.size() <= 700000;
+      }
+      match /meta/{id} {
+        allow read, write: if owner();
+      }
+      // History saved by the earlier version of the app.
+      match /attempts/{id} {
+        allow read, delete: if owner();
+      }
+    }
+  }
+}
